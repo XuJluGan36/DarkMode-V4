@@ -87,7 +87,6 @@ class $modify(DMAchievementNotifier, AchievementNotifier) {
 };
 
 
-class GlobedListCell : public cocos2d::CCLayer, public CCNode {}; //List cell recreate for globed cells
 
 
 class $modify(CCLayerColor)

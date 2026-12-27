@@ -1,4 +1,10 @@
 #include <Geode/ui/Notification.hpp>
+#include <Geode/ui/SimpleAxisLayout.hpp>
+#include <Geode/utils/web.hpp>
+#include <Geode/utils/async.hpp>
+#include <asp/fs/std.hpp>
+#include <fstream>
+#include <unordered_set>
 #include "TexturePackSelector.hpp"
 #include "TexturePackCell.hpp"
 #include "TexturePackCell.cpp"
@@ -246,7 +252,7 @@ void TexturePackSelector::createList() {
 
 void TexturePackSelector::reloadData() {
     auto req = web::WebRequest();
-    req.timeout(std::chrono::seconds(10));
+    req.timeout(asp::time::Duration::fromSecs(10));
 
     m_listHolder.spawn(
         req.get(INDEX_URL),
@@ -269,7 +275,7 @@ void TexturePackSelector::getPendingUpdates(std::function<void(int)> callback) {
     const std::string dataURL = "https://raw.githubusercontent.com/iArtie/DarkModeV4-Index/refs/heads/main/texturepacks.json";
 
     auto req = web::WebRequest();
-    req.timeout(std::chrono::seconds(10));
+    req.timeout(asp::time::Duration::fromSecs(10));
 
     auto holder = new async::TaskHolder<web::WebResponse>();
 
@@ -363,7 +369,7 @@ void TexturePackSelector::reloadDownloadCounts() {
     const std::string countURL = "https://raw.githubusercontent.com/iArtie/DarkModeV4-Index/refs/heads/main/downloadscount.json";
 
     auto req = web::WebRequest();
-    req.timeout(std::chrono::seconds(10));
+    req.timeout(asp::time::Duration::fromSecs(10));
 
     m_downloadHolder.spawn(
         req.get(countURL),
@@ -439,13 +445,14 @@ void TexturePackSelector::onDownloadTP(std::string id) {
     Notification::create("Downloading...",
         CCSprite::createWithSpriteFrameName("GJ_timeIcon_001.png"))->show();
 
-    std::filesystem::remove_all(fmt::format("{}/packs/{}",
-        Loader::get()->getInstalledMod("geode.texture-loader")->getConfigDir(), id));
+    std::error_code ec;
+    std::filesystem::remove_all(
+        Loader::get()->getInstalledMod("geode.texture-loader")->getConfigDir().toStdPath().unwrapOrDefault() / "packs" / id, ec);
 
     showProgressBar(true);
 
     auto req = web::WebRequest();
-    req.timeout(std::chrono::seconds(30));
+    req.timeout(asp::time::Duration::fromSecs(30));
 
     req.onProgress([this](web::WebProgress const& progress) {
         if (float percent = progress.downloadProgress().value_or(0.f)) {
@@ -470,8 +477,10 @@ std::string TexturePackSelector::getHttpError(int code) {
 
 }
 
-bool TexturePackSelector::isValidZip(const std::string& path) {
-    if (!std::filesystem::exists(path) || std::filesystem::file_size(path) < 4)
+bool TexturePackSelector::isValidZip(const std::filesystem::path& path) {
+    std::error_code ec;
+    auto size = std::filesystem::file_size(path, ec);
+    if (ec || size < 4)
         return false;
 
     std::ifstream file(path, std::ios::binary);
@@ -494,11 +503,12 @@ void TexturePackSelector::handleDownloadResponse(web::WebResponse& res, const st
 
     auto basePath = Loader::get()->getInstalledMod("geode.texture-loader")->getConfigDir();
 
-    auto path = fmt::format("{}/packs/{}.zip", basePath, id);
+    auto path = basePath / "packs" / (id + ".zip");
     auto result = res.into(path);
 
-    if (!result.isOk() || !isValidZip(path)) {
-        std::filesystem::remove(path);
+    if (!result.isOk() || !isValidZip(path.toStdPath().unwrapOrDefault())) {
+        std::error_code ec;
+        std::filesystem::remove(path.toStdPath().unwrapOrDefault(), ec);
         showNotification("Invalid ZIP file", "GJ_deleteIcon_001.png");
         return;
     }

@@ -71,7 +71,7 @@ protected:
     void processCountsData(const matjson::Value& countData);
 
     void handleDownloadResponse(web::WebResponse& res, const std::string& id);
-    bool isValidZip(const std::string& path);
+    bool isValidZip(const std::filesystem::path& path);
     std::string getHttpError(int code);
     void migrateAndCleanSaves();
     void showLoadingCircle(bool show);
